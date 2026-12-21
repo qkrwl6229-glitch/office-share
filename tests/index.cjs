@@ -46,10 +46,19 @@ async function refresh(args={}){
   fs.writeFileSync(changed,"changed");fs.utimesSync(changed,new Date(),new Date("2030-01-01"));
   fs.renameSync(path.join(folder,"자료","정산 4.XLSX"),path.join(folder,"신규.txt"));
   fs.writeFileSync(path.join(Root,"outside.txt"),"outside");
-  s=await refresh({path:"예산"});assert(s.changed>=2&&s.changed<=3);assert.equal(s.removed_from_index,1);
+  // Windows can report directory timestamp updates on a later enumeration.
+  // Verify the exact file changes independently of those directory updates.
+  s=await refresh({path:"예산"});assert(s.changed>=2);assert.equal(s.removed_from_index,1);
+  assert.equal((await call("find",{query:"정산 3.XLSX"})).rows[0].bytes,7);
+  assert.equal((await call("find",{query:"정산 4.XLSX"})).files,0);
+  assert.equal((await call("find",{query:"신규.txt"})).rows[0].path,"예산\\신규.txt");
+  assert.equal((await call("count",{path:"예산"})).files,211);
   assert.equal((await call("find",{recent:true,limit:1})).rows[0].path,"예산\\자료\\정산 3.XLSX");
   assert.equal((await call("find",{query:"outside"})).files,0);
-  s=await refresh();assert(s.changed>=1&&s.changed<=3);assert.equal((await call("find",{query:"outside"})).files,1);assert.equal((await refresh()).changed,0);
+  s=await refresh();assert(s.changed>=1);assert.equal(s.removed_from_index,0);
+  assert.equal((await call("find",{query:"outside"})).files,1);
+  assert.equal((await call("count")).files,214);
+  assert.equal((await refresh()).changed,0);
   await call("save_text",{path:"추가.txt",text:"보고",version:"NEW"});
   assert.equal((await call("find",{query:"추가"})).files,1);
   await call("mkdir",{path:"신규폴더"});assert.equal((await call("count")).folders,4);

@@ -38,7 +38,12 @@ await call("preview",{path:"bad.docx"},true);
 await call("mkdir",{path:"한글 폴더"});const target="한글 폴더/사업비 #1.txt";
 let v1=await call("save_text",{path:target,text:"테스트 원본 ✓",version:"NEW",bom:true});
 let a=await call("read_text",{path:target});assert.equal(a.text,"테스트 원본 ✓");assert.equal(a.bom,true);
-assert.equal((await call("find",{query:"사업비"})).rows.length,1);
+let result=await call("find",{query:"사업비"});
+if(result.pending){
+ for(let i=0;i<300&&(await call("index_status")).running;i++)await new Promise(done=>setTimeout(done,50));
+ result=await call("find",{query:"사업비"});
+}
+assert.equal(result.pending,false);assert.equal(result.rows.length,1);
 let v2=await call("save_text",{path:target,version:v1.version,text:"수정했어요",bom:true});
 assert.equal(fs.readFileSync(v2.backup,"utf8"),"\ufeff테스트 원본 ✓");assert.equal((await call("read_text",{path:target})).text,"수정했어요");
 await call("save_text",{path:target,version:v1.version,text:"충돌"},true);
