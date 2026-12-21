@@ -7,10 +7,11 @@ using System.Threading;
 
 // Keep CLI output in memory. It may include environment values.
 static class ClaudeRegistration {
- enum State { Absent, Previous, Current, Unverified }
+ enum State { Absent, Old11, Old20, Current, Unverified }
  static readonly string Base=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA")??"", "OfficeShare");
- static readonly string Previous=Path.Combine(Base,"Agent-1.1.0","OfficeShare.exe");
- static readonly string Current=Path.Combine(Base,"Agent-2.0.0","OfficeShare.exe");
+ static readonly string Old11=Path.Combine(Base,"Agent-1.1.0","OfficeShare.exe");
+ static readonly string Old20=Path.Combine(Base,"Agent-2.0.0","OfficeShare.exe");
+ static readonly string Current=Path.Combine(Base,"Agent-2.1.0","OfficeShare.exe");
  static readonly StringComparer Same=StringComparer.OrdinalIgnoreCase;
  static int Cli(string args,string path,out string output){
   output="";
@@ -66,7 +67,8 @@ static class ClaudeRegistration {
   }
   if(!header||!user||!stdio)return State.Unverified;
   if(Same.Equals(command,Current))return State.Current;
-  if(Same.Equals(command,Previous))return State.Previous;
+  if(Same.Equals(command,Old11))return State.Old11;
+  if(Same.Equals(command,Old20))return State.Old20;
   return State.Unverified;
  }
  static bool Add(string path){
@@ -77,16 +79,18 @@ static class ClaudeRegistration {
   Console.Error.WriteLine("CLAUDE_CONFIG_CONFLICT_OR_UNVERIFIED");
   return 7;
  }
- static int Recover(){
+ static string PriorPath(State initial){return initial==State.Old20?Old20:Old11;}
+ static string PriorName(State initial){return initial==State.Old20?"Agent-2.0.0":"Agent-1.1.0";}
+ static int Recover(State initial){
   // A failed command may still have changed state. Never remove a new or
   // unrecognized registration during recovery, even if another client raced us.
   State state=Probe();
   if(state==State.Absent){
-   Add(Previous);
+   Add(PriorPath(initial));
    state=Probe();
   }
-  if(state==State.Previous){
-   Console.Error.WriteLine("CLAUDE_PREVIOUS_RESTORED Agent-1.1.0");
+  if(state==initial){
+   Console.Error.WriteLine("CLAUDE_PREVIOUS_RESTORED "+PriorName(initial));
    return 7;
   }
   Console.Error.WriteLine("CLAUDE_RECOVERY_UNVERIFIED | Check claude mcp get office-share");
@@ -105,13 +109,13 @@ static class ClaudeRegistration {
 
   // Recheck before removal and again before adding. On failure restore only
   // the previously verified plain user registration.
-  if(Probe()!=State.Previous)return Conflict();
+  if(Probe()!=initial)return Conflict();
   string ignored;
-  if(Cli("remove office-share -s user",null,out ignored)!=0||Probe()!=State.Absent)return Recover();
+  if(Cli("remove office-share -s user",null,out ignored)!=0||Probe()!=State.Absent)return Recover(initial);
   bool added=Add(Current);
-  if(Probe()!=State.Current)return Recover();
+  if(Probe()!=State.Current)return Recover(initial);
   if(!added)Console.Error.WriteLine("CLAUDE_ADD_EXIT_NONZERO_BUT_VERIFIED");
-  Console.WriteLine("CLAUDE_PREVIOUS_REPLACED Agent-1.1.0");
+  Console.WriteLine("CLAUDE_PREVIOUS_REPLACED "+PriorName(initial));
   return 0;
  }
  static int Main(){

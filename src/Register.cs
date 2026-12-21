@@ -27,7 +27,7 @@ class Register {
   string root=Environment.GetEnvironmentVariable("OFFICESHARE_ROOT");
   if(String.IsNullOrWhiteSpace(root)){
    var previous=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-   foreach(string version in new[]{"Agent-2.0.0","2.0.0","Agent-1.1.0","1.1.0","1.0.0"}){
+   foreach(string version in new[]{"Agent-2.1.0","2.1.0","Agent-2.0.0","2.0.0","Agent-1.1.0","1.1.0","1.0.0"}){
     string cfg=Path.Combine(Base,version,"share.txt");
     if(File.Exists(cfg))previous.Add(Read(cfg).Trim().TrimEnd('\\'));
    }
@@ -97,15 +97,17 @@ class Register {
   Require(Read(path)==next,"등록 결과를 확인할 수 없습니다.");
   Console.WriteLine("CONFIG_REGISTERED");
  }
- static string Previous(){return Path.Combine(Base,"Agent-1.1.0","OfficeShare.exe");}
+ static string[] Previous(){return new[]{"Agent-2.0.0","Agent-1.1.0"}.Select(v=>Path.Combine(Base,v,"OfficeShare.exe")).ToArray();}
  static string Toml(string old,string exe){
   var s=old??"";
   string block="[mcp_servers.office-share]\r\ncommand = "+Json.Serialize(exe)+"\r\n";
-  string previous=Json.Serialize(Previous());
-  string oldPattern=@"(?m)^\[mcp_servers\.office-share\]\r?\ncommand = "+Regex.Escape(previous)+@"(?=\r?$)";
-  if(Regex.IsMatch(s,oldPattern)){
-   Require(Regex.Matches(s,oldPattern).Count==1,"기존 항목이 중복되었습니다.");
-   s=Regex.Replace(s,oldPattern,m=>m.Value.Replace(previous,Json.Serialize(exe)));
+  foreach(string prior in Previous()){
+   string previous=Json.Serialize(prior);
+   string oldPattern=@"(?m)^\[mcp_servers\.office-share\]\r?\ncommand = "+Regex.Escape(previous)+@"(?=\r?$)";
+   if(Regex.IsMatch(s,oldPattern)){
+    Require(Regex.Matches(s,oldPattern).Count==1,"기존 항목이 중복되었습니다.");
+    s=Regex.Replace(s,oldPattern,m=>m.Value.Replace(previous,Json.Serialize(exe)));
+   }
   }
   if((s.Replace("\r\n","\n")+"\n").Contains(block.Replace("\r\n","\n"))){
    Require(!Regex.IsMatch(s,@"(?m)^\s*enabled\s*=\s*false\s*(?:#.*)?$",RegexOptions.None) ||
@@ -125,7 +127,7 @@ class Register {
   Require(servers!=null,"Claude MCP 설정 형식을 확인하세요.");
   if(servers.ContainsKey("office-share")){
    var current=servers["office-share"] as Map;
-   if(current!=null&&current.ContainsKey("command")&&Object.Equals(current["command"],Previous())){
+   if(current!=null&&current.ContainsKey("command")&&Previous().Contains(current["command"] as string,StringComparer.OrdinalIgnoreCase)){
     current["command"]=exe;
     return Json.Serialize(top);
    }
@@ -155,7 +157,7 @@ class Register {
    if(!p.WaitForExit(35000)){try{p.Kill();}catch{}throw new IOException("공유폴더 확인 시간 초과");}
    var lines=reader.Result.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
    Require(p.ExitCode==0&&lines.Length==4,"MCP 시작 실패. 실행 정책과 공유 주소를 확인하세요.");
-   Require(lines[0].Contains("protocolVersion")&&lines[1].Contains("share_publish")&&lines[1].Contains("share_preview")&&lines[1].Contains("share_index_refresh")&&lines[1].Contains("share_count"),"도구 조회 실패");
+   Require(lines[0].Contains("protocolVersion")&&lines[0].Contains("2.1.0")&&lines[1].Contains("share_publish")&&lines[1].Contains("share_preview")&&lines[1].Contains("share_index_refresh")&&lines[1].Contains("share_count"),"도구 조회 실패");
    var result=Json.Deserialize<Map>(lines[2])["result"] as Map;
    Require(result!=null && false.Equals(result["isError"]),"현재 Windows 계정으로 공유폴더를 읽을 수 없습니다.");
    Require(false.Equals(((Map)Json.Deserialize<Map>(lines[3])["result"])["isError"]),"로컬 SQLite 색인 확인 실패");
@@ -203,10 +205,10 @@ class Register {
  static int Run(string target){
   bool warm=target=="codex-warm";if(warm)target="codex";
   Require(target=="codex"||target=="claude-desktop"||target=="claude-code","클라이언트를 지정하세요. codex | claude-code | claude-desktop");
-  string folder=Path.Combine(Base,"Agent-2.0.0");
+  string folder=Path.Combine(Base,"Agent-2.1.0");
   string exe=Path.Combine(folder,"OfficeShare.exe"),cfg=Path.Combine(folder,"share.txt");
   string hashes=Path.Combine(folder,"install.sha256");
-  var sources=new[]{"OfficeShare.cs","IndexDb.cs","ShareIndex.cs"}.Select(ReadSource).ToArray();
+  var sources=new[]{"OfficeShare.cs","IndexDb.cs","ShareIndex.cs","PdfPreview.cs"}.Select(ReadSource).ToArray();
   Require(Path.IsPathRooted(Base)&&!Base.StartsWith(@"\\"),"사용자별 로컬 설치 위치가 필요합니다.");
   Stage="discover";
   string root=PickRoot();

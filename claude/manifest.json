@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "office-share",
   "display_name": "OfficeShare • 공유폴더",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Windows 공유폴더를 검색하고 업무 문서를 미리 보며 수정 전에 로컬 백업을 보관합니다. 삭제 기능은 없습니다.",
   "author": {
     "name": "OfficeShare"

@@ -7,7 +7,7 @@ if not exist "%compiler%" (
   exit /b 1
 )
 if not exist build mkdir build
-"%compiler%" /nologo /codepage:65001 /optimize+ /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Xml.Linq.dll /out:build\OfficeShare.exe src\OfficeShare.cs src\ShareIndex.cs src\IndexDb.cs || exit /b 1
+"%compiler%" /nologo /codepage:65001 /optimize+ /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Xml.Linq.dll /out:build\OfficeShare.exe src\OfficeShare.cs src\ShareIndex.cs src\IndexDb.cs src\PdfPreview.cs || exit /b 1
 "%compiler%" /nologo /codepage:65001 /optimize+ /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /out:build\Setup.exe src\Setup.cs || exit /b 1
 "%compiler%" /nologo /codepage:65001 /optimize+ /r:System.Web.Extensions.dll /out:build\Register.exe src\Register.cs || exit /b 1
 "%compiler%" /nologo /codepage:65001 /optimize+ /out:build\ClaudeRegistration.exe src\ClaudeRegistration.cs || exit /b 1

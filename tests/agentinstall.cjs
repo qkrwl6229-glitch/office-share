@@ -40,7 +40,7 @@ function fakeCLI(){
   if(mode==='remove-after')process.exit(1);
  }else if(a.startsWith('mcp add --transport stdio --scope user office-share -- ')){
   if(s)process.exit(1);
-  const command=process.argv.at(-1),upgrade=command.includes('Agent-2.0.0');
+  const command=process.argv.at(-1),upgrade=command.includes('Agent-2.1.0');
   if(mode==='both-fail'||(mode==='fail'&&upgrade))process.exit(1);
   if(mode==='empty'&&upgrade)process.exit(0);
   if(mode==='concurrent'&&upgrade){save({scope:'user',command:'custom.exe'});process.exit(1);}
@@ -49,8 +49,9 @@ function fakeCLI(){
  }else process.exit(2);
 }
 fs.writeFileSync(p.join(fake,'claude.cjs'),'('+fakeCLI.toString()+')();');
-const server=p.join(local,'OfficeShare','Agent-2.0.0','OfficeShare.exe');
+const server=p.join(local,'OfficeShare','Agent-2.1.0','OfficeShare.exe');
 const previous=p.join(local,'OfficeShare','Agent-1.1.0','OfficeShare.exe');
+const old20={scope:'user',command:p.join(local,'OfficeShare','Agent-2.0.0','OfficeShare.exe')};
 const old={scope:'user',command:previous},current={scope:'user',command:server};
 const run=(start,expected,mode='')=>{
  for(const f of [state,state+'.log'])fs.rmSync(f,{force:true});
@@ -77,7 +78,9 @@ assert.match(r.out,/REGISTERED claude-code/);untouched(r);
 r=run(old,0);
 assert.match(r.out,/CLAUDE_PREVIOUS_REPLACED/);assert.match(r.out,/REGISTERED claude-code/);
 assert.deepEqual(r.state,current);
-for(const item of [old,current]){
+r=run(old20,0,'others');assert.deepEqual(r.state,current);assert.match(r.out,/CLAUDE_PREVIOUS_REPLACED Agent-2\.0\.0/);
+r=run(old20,7,'fail');assert.deepEqual(r.state,old20);assert.match(r.out,/CLAUDE_PREVIOUS_RESTORED Agent-2\.0\.0/);
+for(const item of [old,old20,current]){
  for(const overrides of [{scope:'project'},{scope:'local'},{type:'http'},{args:'--debug'},{env:true},
    {command:'C:\\custom\\OfficeShare.exe'},{command:item.command+'.bak'},{command:item.command+'-custom.exe'},
    {command:'helper.exe',args:server},{extra:'\n  Command: other.exe'}]){
@@ -101,4 +104,4 @@ r=run(null,0,'others');assert.match(r.out,/REGISTERED claude-code/);assert.deepE
 r=run(old,0,'others');assert.match(r.out,/CLAUDE_PREVIOUS_REPLACED/);assert.deepEqual(r.state,current);
 // A message about a different name is not proof that office-share is absent.
 r=run(null,7,'other-name');assert.match(r.out,/CLAUDE_CONFIG_CONFLICT_OR_UNVERIFIED/);untouched(r);
-console.log('PASS Claude Code: fresh, repeat, upgrade, 20 conflicts, failed probes, races and rollback.');
+console.log('PASS Claude Code: fresh, repeat, upgrade, 30 conflicts, failed probes, races and rollback.');
