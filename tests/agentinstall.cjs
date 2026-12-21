@@ -23,7 +23,12 @@ function fakeCLI(){
  const save=value=>fs.writeFileSync(file,JSON.stringify(value));
  if(a==='mcp get office-share'){
   if(mode==='error'){console.error('CLI could not read profile');process.exit(1);}
-  if(!s){console.error('No MCP server named "office-share".');process.exit(1);}
+  // Real CLI wording: a hint always follows the name.
+  if(!s){
+   const name=mode==='other-name'?'office-share-old':'office-share';
+   const hint=mode==='others'?' Configured servers: other-server':' Run `claude mcp add` to add one.';
+   console.error('No MCP server named "'+name+'".'+hint);process.exit(1);
+  }
   if(mode==='race'&&history){s.command+='-other';save(s);}
   const scope={user:'User config (available in all your projects)',project:'Project config (shared via .mcp.json)',local:'Local config'}[s.scope];
   console.log('office-share:\n  Scope: '+scope+'\n  Status: ✔ Connected\n  Type: '+(s.type||'stdio')+'\n  Command: '+s.command+
@@ -91,4 +96,9 @@ r=run(old,8,'both-fail');assert.match(r.out,/CLAUDE_RECOVERY_UNVERIFIED/);assert
 r=run(old,8,'concurrent');assert.equal(r.state.command,'custom.exe');
 assert.equal(r.calls.filter(c=>c.startsWith('mcp remove')).length,1);
 r=run(old,0,'late-error');assert.deepEqual(r.state,current);
+// Other servers configured: the CLI lists them after the name.
+r=run(null,0,'others');assert.match(r.out,/REGISTERED claude-code/);assert.deepEqual(r.state,current);
+r=run(old,0,'others');assert.match(r.out,/CLAUDE_PREVIOUS_REPLACED/);assert.deepEqual(r.state,current);
+// A message about a different name is not proof that office-share is absent.
+r=run(null,7,'other-name');assert.match(r.out,/CLAUDE_CONFIG_CONFLICT_OR_UNVERIFIED/);untouched(r);
 console.log('PASS Claude Code: fresh, repeat, upgrade, 20 conflicts, failed probes, races and rollback.');

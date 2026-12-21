@@ -40,8 +40,11 @@ static class ClaudeRegistration {
   int rc=Cli("get office-share",null,out output);
   if(rc!=0){
    // Never treat a CLI failure or an unfamiliar message as a missing registration.
+   // The real CLI adds one hint after the name, e.g. `Run \`claude mcp add\` to add one.`
+   // or `Configured servers: a, b`. Accept a single line only; the exact quoted name
+   // keeps office-share-old and similar names out.
    if(rc==1&&Regex.IsMatch(output,
-    "^No MCP server (?:named|found with name:?|found for) [\"']?office-share[\"']?\\.?$",RegexOptions.IgnoreCase))
+    "^No MCP server (?:named|found with name:?|found for) [\"']?office-share[\"']?(?:\\.(?: [^\\r\\n]*)?)?$",RegexOptions.IgnoreCase))
     return State.Absent;
    return State.Unverified;
   }
