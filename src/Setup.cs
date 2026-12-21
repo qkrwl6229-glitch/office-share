@@ -28,7 +28,7 @@ class Setup {
    var proc=new ProcessStartInfo(exe,"--check"){UseShellExecute=false};
    proc.EnvironmentVariables["OFFICESHARE_ROOT"]=root;
    using(var child=Process.Start(proc)){child.WaitForExit();if(child.ExitCode!=0)throw new IOException("현재 계정으로 공유폴더 목록을 읽을 수 없습니다.");}
-   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OfficeShare","1.1.0");
+   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OfficeShare","2.0.0");
    string installed=Path.Combine(dir,"OfficeShare.exe"), config=Path.Combine(dir,"share.txt");
    Console.WriteLine("\n목록 확인 성공. 설치 위치는 "+dir);
    if(Directory.Exists(dir)){

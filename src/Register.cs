@@ -27,7 +27,7 @@ class Register {
   string root=Environment.GetEnvironmentVariable("OFFICESHARE_ROOT");
   if(String.IsNullOrWhiteSpace(root)){
    var previous=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-   foreach(string version in new[]{"Agent-1.1.0","1.1.0","1.0.0"}){
+   foreach(string version in new[]{"Agent-2.0.0","2.0.0","Agent-1.1.0","1.1.0","1.0.0"}){
     string cfg=Path.Combine(Base,version,"share.txt");
     if(File.Exists(cfg))previous.Add(Read(cfg).Trim().TrimEnd('\\'));
    }
@@ -71,13 +71,20 @@ class Register {
   Require(Read(path)==next,"등록 결과를 확인할 수 없습니다.");
   Console.WriteLine("CONFIG_REGISTERED");
  }
+ static string Previous(){return Path.Combine(Base,"Agent-1.1.0","OfficeShare.exe");}
  static string Toml(string old,string exe){
   var s=old??"";
   string block="[mcp_servers.office-share]\r\ncommand = "+Json.Serialize(exe)+"\r\n";
-  if(s.Replace("\r\n","\n").Contains(block.Replace("\r\n","\n"))){
+  string previous=Json.Serialize(Previous());
+  string oldPattern=@"(?m)^\[mcp_servers\.office-share\]\r?\ncommand = "+Regex.Escape(previous)+@"(?=\r?$)";
+  if(Regex.IsMatch(s,oldPattern)){
+   Require(Regex.Matches(s,oldPattern).Count==1,"기존 항목이 중복되었습니다.");
+   s=Regex.Replace(s,oldPattern,m=>m.Value.Replace(previous,Json.Serialize(exe)));
+  }
+  if((s.Replace("\r\n","\n")+"\n").Contains(block.Replace("\r\n","\n"))){
    Require(!Regex.IsMatch(s,@"(?m)^\s*enabled\s*=\s*false\s*(?:#.*)?$",RegexOptions.None) ||
     !Regex.IsMatch(s,@"(?ms)^\[mcp_servers\.office-share\][^\[]*?^\s*enabled\s*=\s*false\b"),"기존 비활성화 설정을 유지했습니다.");
-   return old;
+   return s;
   }
   Require(!Regex.IsMatch(s,@"(?im)^\s*[^#\r\n]*office[-_]share\b") &&
           !Regex.IsMatch(s,@"(?im)^\s*mcp_servers\s*="),
@@ -92,6 +99,10 @@ class Register {
   Require(servers!=null,"Claude MCP 설정 형식을 확인하세요.");
   if(servers.ContainsKey("office-share")){
    var current=servers["office-share"] as Map;
+   if(current!=null&&current.ContainsKey("command")&&Object.Equals(current["command"],Previous())){
+    current["command"]=exe;
+    return Json.Serialize(top);
+   }
    Require(current!=null && current.ContainsKey("command") && Object.Equals(current["command"],exe),
            "이미 다른 office-share 설정이 있습니다. 자동 교체를 중지했습니다.");
    return old;
@@ -113,23 +124,63 @@ class Register {
    p.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""notifications/initialized""}");
    p.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""tools/list"",""id"":2}");
    p.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""tools/call"",""params"":{""name"":""share_status"",""arguments"":{}},""id"":3}");
+   p.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""tools/call"",""params"":{""name"":""share_index_status"",""arguments"":{}},""id"":4}");
    p.StandardInput.Close();
    if(!p.WaitForExit(35000)){try{p.Kill();}catch{}throw new IOException("공유폴더 확인 시간 초과");}
    var lines=reader.Result.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
-   Require(p.ExitCode==0&&lines.Length==3,"MCP 시작 실패. 실행 정책과 공유 주소를 확인하세요.");
-   Require(lines[0].Contains("protocolVersion")&&lines[1].Contains("share_publish")&&lines[1].Contains("share_preview"),"도구 조회 실패");
+   Require(p.ExitCode==0&&lines.Length==4,"MCP 시작 실패. 실행 정책과 공유 주소를 확인하세요.");
+   Require(lines[0].Contains("protocolVersion")&&lines[1].Contains("share_publish")&&lines[1].Contains("share_preview")&&lines[1].Contains("share_index_refresh")&&lines[1].Contains("share_count"),"도구 조회 실패");
    var result=Json.Deserialize<Map>(lines[2])["result"] as Map;
    Require(result!=null && false.Equals(result["isError"]),"현재 Windows 계정으로 공유폴더를 읽을 수 없습니다.");
+   Require(false.Equals(((Map)Json.Deserialize<Map>(lines[3])["result"])["isError"]),"로컬 SQLite 색인 확인 실패");
    var data=(Map)((System.Collections.IList)result["content"])[0];
    Require(true.Equals(Json.Deserialize<Map>((string)data["text"])["readable"]),"공유 목록 확인 실패");
   }
  }
+ static Map Ask(Process server,int id,string name){
+  server.StandardInput.WriteLine(Json.Serialize(new{jsonrpc="2.0",id,method="tools/call",@params=new{name,arguments=new{}}}));
+  var response=server.StandardOutput.ReadLine();
+  Require(response!=null,"MCP가 종료되었습니다.");
+  var result=(Map)Json.Deserialize<Map>(response)["result"];
+  Require(false.Equals(result["isError"]),"색인 도구 호출 실패. 기존 연결과 서버 상태를 확인하세요.");
+  var data=(Map)((System.Collections.IList)result["content"])[0];
+  return Json.Deserialize<Map>((string)data["text"]);
+ }
+ static void Warm(string exe){
+  Stage="index";
+  var info=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Utf};
+  info.EnvironmentVariables.Remove("OFFICESHARE_ROOT");
+  using(var server=Process.Start(info)){
+   server.StandardError.ReadToEndAsync();
+   try{
+    server.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""initialize"",""params"":{""protocolVersion"":""2025-06-18"",""capabilities"":{},""clientInfo"":{""name"":""index-check"",""version"":""2""}},""id"":1}");
+    Require(server.StandardOutput.ReadLine()!=null,"MCP 응답이 없습니다.");
+    server.StandardInput.WriteLine(@"{""jsonrpc"":""2.0"",""method"":""notifications/initialized""}");
+    int n=1;var timer=Stopwatch.StartNew();
+    var state=Ask(server,++n,"share_index_status");
+    if(true.Equals(state["stale"])||true.Equals(state["partial"]))state=Ask(server,++n,"share_index_refresh");
+    Console.WriteLine("공유폴더 목록을 확인하고 있습니다. 파일 본문은 읽지 않습니다.");
+    while(true.Equals(state["running"])){
+     Console.WriteLine("INDEXING | folders {0} | entries {1}",state["local_scanned_folders"],state["local_scanned_entries"]);
+     Require(timer.Elapsed.TotalMinutes<30,"색인 대기 한도 초과. 등록한 앱에서 상태를 확인하세요.");
+     System.Threading.Thread.Sleep(2000);
+     state=Ask(server,++n,"share_index_status");
+    }
+    Require(true.Equals(state["ready"])&&String.IsNullOrEmpty((string)state["last_error"]),"색인이 완료되지 않았습니다. 앱에서 share_index_status를 확인하세요.");
+    var t=Stopwatch.StartNew();var counts=Ask(server,++n,"share_count");
+    Require(false.Equals(counts["pending"]),"색인 갱신 대기 중");
+    Console.WriteLine("INDEX_{0} | files {1} | folders {2} | errors {3} | scan {4} ms | count {5} ms",
+      true.Equals(counts["partial"])?"PARTIAL":"READY",counts["files"],counts["folders"],counts["errors"],state["duration_ms"],t.ElapsedMilliseconds);
+   }finally{server.StandardInput.Close();server.WaitForExit(4000);}
+  }
+ }
  static int Run(string target){
+  bool warm=target=="codex-warm";if(warm)target="codex";
   Require(target=="codex"||target=="claude-desktop"||target=="claude-code","클라이언트를 지정하세요. codex | claude-code | claude-desktop");
-  string folder=Path.Combine(Base,"Agent-1.1.0");
+  string folder=Path.Combine(Base,"Agent-2.0.0");
   string exe=Path.Combine(folder,"OfficeShare.exe"),cfg=Path.Combine(folder,"share.txt");
   string hashes=Path.Combine(folder,"install.sha256");
-  string code=Digest(Path.Combine(Bin,"..","src","OfficeShare.cs"));
+  string code=String.Join(":",new[]{"OfficeShare.cs","IndexDb.cs","ShareIndex.cs"}.Select(n=>Digest(Path.Combine(Bin,"..","src",n))));
   Require(Path.IsPathRooted(Base)&&!Base.StartsWith(@"\\"),"사용자별 로컬 설치 위치가 필요합니다.");
   Stage="discover";
   string root=PickRoot();
@@ -168,6 +219,7 @@ class Register {
   }else{
    Console.WriteLine("SERVER_READY | Claude Code CLI registration follows");
   }
+  if(warm)Warm(exe);
   return 0;
  }
  static int Main(string[] args){

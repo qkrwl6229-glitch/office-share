@@ -3,6 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1
 chcp 65001 >nul
 if "%~1"=="codex" goto install
+if "%~1"=="codex-warm" goto install
 if "%~1"=="claude-desktop" goto install
 if "%~1"=="claude-code" goto cli
 echo Usage: AgentInstall.cmd codex ^| claude-desktop ^| claude-code
@@ -19,7 +20,7 @@ if errorlevel 1 exit /b 1
 build\Register.exe "%~1"
 if errorlevel 1 exit /b %errorlevel%
 if not "%~1"=="claude-code" exit /b 0
-set "server=%LOCALAPPDATA%\OfficeShare\Agent-1.1.0\OfficeShare.exe"
+set "server=%LOCALAPPDATA%\OfficeShare\Agent-2.0.0\OfficeShare.exe"
 call claude mcp get office-share >nul 2>&1
 if not errorlevel 1 goto verify
 call claude mcp add --transport stdio --scope user office-share -- "%server%"

@@ -13,3 +13,8 @@ share.txt
 /Work/
 *.log
 .DS_Store
+
+/Index/
+*.db
+*.db-*
+*.db.lock

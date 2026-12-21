@@ -9,7 +9,7 @@ try{
 const {Root,Local,ws:workspace}=JSON.parse((await rl.createInterface({input:p.stderr})[Symbol.asyncIterator]().next()).value);
 const init=await rpc("initialize",{protocolVersion:"2025-06-18"});assert.equal(init.protocolVersion,"2025-06-18");
 p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-let tools=(await rpc("tools/list")).tools;assert.equal(tools.length,10);assert(!tools.some(t=>/delete|remove|move|rename/.test(t.name))); console.log("MCP", tools.map(t=>t.name).join(", "));
+let tools=(await rpc("tools/list")).tools;assert.equal(tools.length,15);assert(!tools.some(t=>/delete|remove|move|rename/.test(t.name))); console.log("MCP", tools.map(t=>t.name).join(", "));
 await call("status");
 const localDraft=await call("prepare",{path:"서류.txt"});
 fs.writeFileSync(localDraft.local_file,"Claude Code");
