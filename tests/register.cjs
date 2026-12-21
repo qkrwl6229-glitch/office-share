@@ -1,0 +1,42 @@
+// Never load or edit a real client profile. Use a local MCP fixture in a new test directory.
+const fs=require('node:fs'),p=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
+const base=fs.mkdtempSync(p.join(process.cwd(),'test-register-'));
+const bin=p.join(base,'build'),home=p.join(base,'fixture-home');
+for(const dir of [bin,p.join(base,'src'),p.join(home,'codex'),p.join(home,'Claude')])fs.mkdirSync(dir,{recursive:true});
+fs.copyFileSync('build/Fixture.exe',p.join(bin,'OfficeShare.exe'));
+fs.copyFileSync('src/OfficeShare.cs',p.join(base,'src','OfficeShare.cs'));
+const exe=p.join(bin,'RegisterTest.exe');
+cp.execFileSync(p.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),
+ ['/nologo','/codepage:65001','/r:System.Web.Extensions.dll','/define:TEST_REGISTER','/out:'+exe,p.resolve('src','Register.cs')],{stdio:'inherit'});
+const root='\\\\testbox\\documents';
+const run=(target,share,expected=0)=>{
+ const r=cp.spawnSync(exe,[target],{cwd:base,encoding:'utf8',env:{...process.env,OFFICESHARE_ROOT:share||''},timeout:15000});
+ assert.equal(r.status,expected,r.stdout+r.stderr);
+ return r.stdout;
+};
+const toml=p.join(home,'codex','config.toml'),desktop=p.join(home,'Claude','claude_desktop_config.json');
+const original='[mcp_servers.sample]\ncommand = "other"\n# 다른 설정\n';
+fs.writeFileSync(toml,original);
+run('codex','',2);
+run('codex','invalid/path',3);
+assert.equal(fs.readFileSync(toml,'utf8'),original);
+const prior=p.join(home,'OfficeShare','1.0.0');
+fs.mkdirSync(prior,{recursive:true});fs.writeFileSync(p.join(prior,'share.txt'),root+'\r\n');
+assert.match(run('codex',''),/CONFIG_REGISTERED/);
+const result=fs.readFileSync(toml,'utf8');
+assert(result.startsWith(original));assert(result.includes('[mcp_servers.office-share]'));
+assert.match(run('codex',''),/CONFIG_ALREADY_REGISTERED/);
+const backups=fs.readdirSync(p.dirname(toml)).filter(x=>x.endsWith('.bak'));
+assert.equal(backups.length,1);assert.equal(fs.readFileSync(p.join(p.dirname(toml),backups[0]),'utf8'),original);
+const other='[mcp_servers.office-share]\ncommand="different"';fs.writeFileSync(toml,other);
+run('codex',root,3);assert.equal(fs.readFileSync(toml,'utf8'),other);
+fs.writeFileSync(desktop,JSON.stringify({preferences:{language:'한국어'},mcpServers:{example:{command:'old'}}}));
+assert.match(run('claude-desktop',root),/CONFIG_REGISTERED/);
+const cfg=JSON.parse(fs.readFileSync(desktop,'utf8'));
+assert.equal(cfg.preferences.language,'한국어');assert.equal(cfg.mcpServers.example.command,'old');
+assert(fs.existsSync(cfg.mcpServers['office-share'].command));
+assert.match(run('claude-desktop',root),/CONFIG_ALREADY_REGISTERED/);
+assert.match(run('claude-code',root),/SERVER_READY/);
+run('claude-desktop','\\\\different\\docs',3);
+run('unspecified',root,3);
+console.log("PASS isolated registration: discovery, backup, conflicts, idempotence, Claude settings, MCP probes.");

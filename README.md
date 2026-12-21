@@ -4,7 +4,28 @@ Windows 공유폴더를 Codex, Claude Desktop, Claude Code에서 사용하는 �
 
 **삭제·이동·이름 변경 기능은 없습니다.** 기존 파일을 바꿀 때는 원본 버전을 확인하고 이 PC에 백업합니다. 저장소에는 서버 주소와 업무 자료가 포함되어 있지 않습니다.
 
-## 시작하기
+## AI에게 설치를 맡기기
+
+Windows용 Codex 또는 Claude Code에 아래 문장을 전달하세요.
+
+> https://github.com/qkrwl6229-glitch/office-share 이거 깔아줘.
+
+에이전트용 설치 명령은 빌드 → 기존 공유 주소 확인 → 읽기 전용 연결 검사 → 사용자별 설치 → 선택한 앱 등록 순서로 실행됩니다. 기존 설치에서 주소 하나를 확인할 수 있으면 다시 묻지 않습니다. 처음 쓰는 PC에서 주소를 알 수 없다면 사용할 공유 루트 하나가 필요합니다. 공개 저장소에 회사 주소를 저장하지 마세요.
+
+| 대상 | 저장소 최상위에서 실행할 명령 |
+|---|---|
+| Codex 데스크톱 및 CLI | `.\AgentInstall.cmd codex` |
+| Claude Code | `.\AgentInstall.cmd claude-code` |
+| Claude Desktop의 일반 Windows 설정 | `.\AgentInstall.cmd claude-desktop` |
+
+사용자가 지정한 신뢰할 수 있는 공유 루트는 프로세스 환경 변수 `OFFICESHARE_ROOT`로도 전달할 수 있습니다. 비밀번호는 받지 않습니다. 등록 시 Windows 계정의 접근 범위에서 조회·생성·수정 기능이 제공됩니다.
+
+- Codex는 사용자 `config.toml`, Claude Desktop은 `%APPDATA%\Claude\claude_desktop_config.json`에 서버를 등록합니다. 기존 설정 파일을 변경하면 같은 폴더에 백업이 생깁니다. 설정 백업은 민감할 수 있으므로 공유하지 마세요. Claude Code는 설치된 공식 CLI의 사용자 범위 등록 명령을 사용합니다.
+- 응답에 `REGISTERED`, `MCP_STDIO_OK`, `SHARE_READ_OK`가 표시되어야 등록과 서버 자체의 읽기 확인이 끝난 것입니다. 이미 실행 중인 앱에서는 재시작이나 새 작업이 필요할 수 있습니다. 등록한 앱에서 아래의 첫 확인 요청을 해 보세요.
+- 이 방식의 설치 경로는 `%LOCALAPPDATA%\OfficeShare\Agent-1.1.0`입니다. 다른 명령으로 등록된 같은 이름의 서버는 자동 교체하지 않습니다. Claude Desktop에서 로컬 확장을 이미 사용 중이면 중복 등록하지 마세요.
+- 사용자 설정에 쓸 권한이나 회사 공유폴더 읽기 권한이 없는 에이전트는 설치를 끝낼 수 없습니다. 이때 기존 공유 주소가 설정된 PC에서는 평소 사용하는 Windows 계정으로 **Register-Codex.cmd**를 한 번 실행할 수 있습니다. 최초 설정이나 Claude Desktop 확장 설치는 아래 수동 절차를 사용하세요.
+
+## 수동 설치
 
 Windows 10 또는 11 x64와 .NET Framework 4.x 컴파일러가 필요합니다. 회사에서 허용한 PC와 자료만 사용하세요. 브라우저 전용 환경이나 macOS는 지원하지 않습니다.
 
@@ -74,7 +95,7 @@ codex mcp list
 ## 빌드와 테스트
 
 - `Build.cmd`는 로컬에서 실행 파일과 Claude Desktop용 MCPB를 만듭니다. 실제 공유폴더에 접속하지 않습니다.
-- `Test.cmd`는 Node.js 22.15 이상과 Windows .NET Framework 컴파일러가 필요합니다. 별도 테스트 빌드가 임시 폴더에 가상 문서를 만들고 MCP 통신, 본문 추출, 버전 충돌, 백업 실패, 경로 제한 및 삭제 요청 거부를 점검합니다. 시험 자료는 이름이 test-로 시작하는 로컬 폴더에 남습니다.
+- `Test.cmd`는 Node.js 22.15 이상과 Windows .NET Framework 컴파일러가 필요합니다. 별도 테스트 빌드가 임시 폴더에 가상 문서와 앱 설정을 만들고 MCP 통신, 본문 추출, 버전 충돌, 백업 실패, 경로 제한 및 삭제 요청 거부, 설정 백업, 중복 등록 방지를 점검합니다. 실제 Claude Code CLI 호출과 각 앱 안에서의 연결은 별도 검증 대상입니다. 시험 자료는 이름이 test-로 시작하는 로컬 폴더에 남습니다.
 - 설치 후 기존 설정을 변경하려면 우선 앱에서 서버를 중지하고 사용자별 설치 경로의 share.txt를 확인하세요. Claude Desktop 확장 사용자는 앱의 확장 설정에서 변경합니다. 두 방식 모두 서버를 다시 시작해야 합니다.
 
 [Codex MCP 설정](https://developers.openai.com/codex/mcp/) · [Claude Code MCP 설정](https://code.claude.com/docs/en/mcp) · [Claude Desktop 확장](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)
