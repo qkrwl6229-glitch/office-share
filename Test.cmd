@@ -1,0 +1,7 @@
+@echo off
+setlocal
+cd /d "%~dp0" || exit /b 1
+if not exist build mkdir build
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /optimize+ /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Xml.Linq.dll /define:FIXTURE /out:build\Fixture.exe src\OfficeShare.cs || exit /b 1
+node tests\smoke.cjs
+exit /b %errorlevel%

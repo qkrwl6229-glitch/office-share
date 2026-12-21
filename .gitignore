@@ -1,0 +1,15 @@
+/build/
+/test-*/
+*.exe
+*.pdb
+*.mcpb
+*.zip
+share.txt
+.env*
+.vs/
+*.origin.json
+*.local.*
+/Backups/
+/Work/
+*.log
+.DS_Store
