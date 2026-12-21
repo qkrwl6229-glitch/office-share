@@ -22,7 +22,9 @@ Windows용 Codex 또는 Claude Code에 아래 문장을 전달하세요.
 
 - Codex는 사용자 `config.toml`, Claude Desktop은 `%APPDATA%\Claude\claude_desktop_config.json`에 서버를 등록합니다. 기존 설정 파일을 변경하면 같은 폴더에 백업이 생깁니다. 설정 백업은 민감할 수 있으므로 공유하지 마세요. Claude Code는 설치된 공식 CLI의 사용자 범위 등록 명령을 사용합니다.
 - 응답에 `REGISTERED`, `MCP_STDIO_OK`, `SHARE_READ_OK`가 표시되어야 등록과 서버 자체의 읽기 확인이 끝난 것입니다. 이미 실행 중인 앱에서는 재시작이나 새 작업이 필요할 수 있습니다. 등록한 앱에서 아래의 첫 확인 요청을 해 보세요.
-- 이 방식의 설치 경로는 `%LOCALAPPDATA%\OfficeShare\Agent-2.0.0`입니다. Codex와 Claude Desktop의 기존 Agent-1.1.0 기본 등록은 설정을 백업하고 2.0으로 변경합니다. 사용자 지정 경로는 자동 교체하지 않습니다. Claude Code는 사용자 범위에 인수 없이 등록된 Agent-1.1.0 기본 경로만 제거 후 2.0 경로로 다시 등록하고 `CLAUDE_PREVIOUS_REPLACED`를 표시합니다. 그 밖의 기존 등록은 바꾸지 않고 `CLAUDE_CONFIG_CONFLICT_OR_UNVERIFIED`로 중단합니다. Claude Desktop에서 로컬 확장을 이미 사용 중이면 중복 등록하지 마세요.
+- 이 방식의 설치 경로는 `%LOCALAPPDATA%\OfficeShare\Agent-2.0.0`입니다. Codex와 Claude Desktop의 기존 Agent-1.1.0 기본 등록은 설정을 백업하고 2.0으로 변경합니다. 사용자 지정 경로는 자동 교체하지 않습니다. Claude Desktop에서 로컬 확장을 이미 사용 중이면 중복 등록하지 마세요.
+- Claude Code는 사용자 범위의 stdio 등록에서 실행 경로가 기본 경로와 정확히 일치하고 별도 인수와 환경 변수가 없을 때만 기존 등록을 사용합니다. 2.0은 유지하며 1.1은 2.0으로 교체한 후 새 등록을 확인해야 `CLAUDE_PREVIOUS_REPLACED`가 표시됩니다. 다른 설정이나 확인할 수 없는 출력은 `CLAUDE_CONFIG_CONFLICT_OR_UNVERIFIED`로 중단합니다.
+- 교체 중 오류가 나면 현재 등록을 다시 조회합니다. 등록이 비어 있을 때만 기존 1.1 복구를 시도합니다. `CLAUDE_PREVIOUS_RESTORED`는 1.1 등록 확인을 뜻하며 업그레이드는 완료되지 않았습니다. `CLAUDE_RECOVERY_UNVERIFIED`는 복구를 확인할 수 없다는 뜻입니다. 이때 `claude mcp get office-share`로 상태를 확인하고 기존 폴더와 설정을 유지하세요. CLI 등록 교체 도중 PC나 설치기가 강제로 종료되면 자동 복구가 실행되지 않을 수 있습니다.
 - 같은 PC에서 여러 앱을 등록할 때 `INSTALL_REUSED`가 표시되면 기존 서버를 그대로 사용합니다. 설치기는 UTF-8 소스의 BOM과 줄바꿈 차이를 처리하며 이전 2.0 설치 기록도 확인합니다. 공유 주소나 소스 내용이 다르거나 설치된 실행 파일이 기록과 다르면 중단합니다. 이때 기존 폴더를 옮기면 다른 앱의 연결에도 영향을 줄 수 있으므로 먼저 오류 원인을 확인하세요.
 - 사용자 설정에 쓸 권한이나 회사 공유폴더 읽기 권한이 없는 에이전트는 설치를 끝낼 수 없습니다. 이때 기존 공유 주소가 설정된 PC에서는 평소 사용하는 Windows 계정으로 **Register-Codex.cmd**를 한 번 실행할 수 있습니다. 이 파일은 등록 직후 최초 색인과 개수 확인까지 실행합니다. 같은 절차는 `.\AgentInstall.cmd codex-warm`입니다. `INDEX_READY`는 집계 완료, `INDEX_PARTIAL`은 일부 경로 누락을 의미합니다. 최초 설정이나 Claude Desktop 확장 설치는 아래 수동 절차를 사용하세요.
 
@@ -124,7 +126,7 @@ codex mcp list
 - `Test.cmd` 통과 후 `node tests/index.cjs --bench`로 모의 메타데이터 10만 행을 추가한 뒤 MCP 응답 시간을 측정합니다. Node.js 내장 SQLite가 필요합니다. 각 작업의 첫 측정은 제외하고 10회 중앙값과 최대값을 표시합니다. 이 테스트는 사내 네트워크 지연이나 초기 색인 구축 시간은 측정하지 않습니다.
 
 - `Build.cmd`는 로컬에서 실행 파일과 Claude Desktop용 MCPB를 만듭니다. 실제 공유폴더에 접속하지 않습니다.
-- `Test.cmd`는 Node.js 22.15 이상과 Windows .NET Framework 컴파일러가 필요합니다. 별도 테스트 빌드가 임시 폴더에 가상 문서와 앱 설정을 만들고 MCP 통신, 본문 추출, 버전 충돌, 백업 실패, 경로 제한 및 삭제 요청 거부, 설정 백업, 중복 등록 방지를 점검합니다. 실제 Claude Code CLI 호출과 각 앱 안에서의 연결은 별도 검증 대상입니다. 시험 자료는 이름이 test-로 시작하는 로컬 폴더에 남습니다.
+- `Test.cmd`는 Node.js 22.15 이상과 Windows .NET Framework 컴파일러가 필요합니다. 별도 테스트 빌드가 임시 폴더에 가상 문서와 앱 설정을 만들고 MCP 통신, 본문 추출, 버전 충돌, 백업 실패, 경로 제한 및 삭제 요청 거부, 설정 백업, 중복 등록 방지를 점검합니다. 가상 Claude CLI로 사용자 지정 설정 보호와 업그레이드 실패 시 복구를 검증합니다. 실제 Claude Code CLI 호출과 각 앱 안에서의 연결은 별도 검증 대상입니다. 시험 자료는 이름이 test-로 시작하는 로컬 폴더에 남습니다.
 - 설치 후 기존 설정을 변경하려면 우선 앱에서 서버를 중지하고 사용자별 설치 경로의 share.txt를 확인하세요. Claude Desktop 확장 사용자는 앱의 확장 설정에서 변경합니다. 두 방식 모두 서버를 다시 시작해야 합니다.
 
 [Codex MCP 설정](https://developers.openai.com/codex/mcp/) · [Claude Code MCP 설정](https://code.claude.com/docs/en/mcp) · [Claude Desktop 확장](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)
