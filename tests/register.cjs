@@ -8,6 +8,13 @@ for(const n of ["OfficeShare.cs","ShareIndex.cs","IndexDb.cs"])fs.copyFileSync(p
 const exe=p.join(bin,'RegisterTest.exe');
 cp.execFileSync(p.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),
  ['/nologo','/codepage:65001','/r:System.Web.Extensions.dll','/define:TEST_REGISTER','/out:'+exe,p.resolve('src','Register.cs')],{stdio:'inherit'});
+const sourceNames=["OfficeShare.cs","IndexDb.cs","ShareIndex.cs"];
+const sources=sourceNames.map(n=>p.join(base,"src",n));
+const lf=sources.map(n=>fs.readFileSync(n,"utf8").replace(/^\uFEFF/,"").replace(/\r\n/g,"\n"));
+const saveSources=convert=>sources.forEach((n,i)=>fs.writeFileSync(n,convert(lf[i])));
+const mixed=s=>s.replace(/\n$/,"\r\n");
+const windows=s=>s.replace(/\n/g,"\r\n");
+saveSources(mixed);
 const root='\\\\testbox\\documents';
 const run=(target,share,expected=0)=>{
  const r=cp.spawnSync(exe,[target],{cwd:base,encoding:'utf8',env:{...process.env,OFFICESHARE_ROOT:share||''},timeout:15000});
@@ -23,6 +30,9 @@ assert.equal(fs.readFileSync(toml,'utf8'),original);
 const prior=p.join(home,'OfficeShare','1.0.0');
 fs.mkdirSync(prior,{recursive:true});fs.writeFileSync(p.join(prior,'share.txt'),root+'\r\n');
 assert.match(run('codex',''),/CONFIG_REGISTERED/);
+// Reopen a local install using the LF sources from a Git archive.
+saveSources(s=>s);
+assert.match(run("claude-code",root),/SERVER_READY/);
 const result=fs.readFileSync(toml,'utf8');
 assert(result.startsWith(original));assert(result.includes('[mcp_servers.office-share]'));
 assert.match(run('codex',''),/CONFIG_ALREADY_REGISTERED/);
@@ -50,4 +60,26 @@ assert.equal(JSON.parse(fs.readFileSync(desktop,'utf8')).mcpServers['office-shar
 assert.match(run('claude-code',root),/SERVER_READY/);
 run('claude-desktop','\\\\different\\docs',3);
 run('unspecified',root,3);
+// Existing 2.0 manifests recorded raw UTF-8 bytes. Exercise both directions.
+const manifest=p.join(p.dirname(newExe),"install.sha256");
+const digest=s=>require("node:crypto").createHash("sha256").update(s).digest("hex").toUpperCase();
+const hashes=convert=>lf.map(s=>digest(convert(s))).join(":")+"\n"+digest(fs.readFileSync(newExe));
+const canonical=hashes(s=>s);
+assert.equal(fs.readFileSync(manifest,"utf8"),canonical);
+for(const [installed,checkout] of [[mixed,s=>s],[windows,s=>s],[s=>s,windows],[s=>"\uFEFF"+windows(s),mixed]]){
+ const stored=hashes(installed);
+ fs.writeFileSync(manifest,stored);saveSources(checkout);
+ assert.match(run("claude-code",root),/SERVER_READY/);
+ assert.equal(fs.readFileSync(manifest,"utf8"),stored);
+ assert.equal(digest(fs.readFileSync(newExe)),stored.split("\n")[1]);
+}
+fs.writeFileSync(manifest,canonical);
+saveSources(s=>s);
+fs.appendFileSync(sources[1],"// genuine source difference\n");
+run("claude-code",root,3);
+saveSources(s=>s);
+fs.appendFileSync(newExe,"modified fixture executable");
+run("claude-code",root,3);
+assert.equal(fs.readFileSync(manifest,"utf8"),canonical);
+console.log("PASS local to Git checkout, legacy manifests, source and executable mismatch refusal.");
 console.log("PASS isolated registration: discovery, backup, conflicts, idempotence, Claude settings, MCP probes.");

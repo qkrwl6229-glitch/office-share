@@ -48,6 +48,32 @@ class Register {
   using(var f=File.OpenRead(file))using(var h=SHA256.Create())
    return BitConverter.ToString(h.ComputeHash(f)).Replace("-","");
  }
+ // Git stores LF. Early 2.0 installs hashed raw checkout bytes, including
+ // PowerShell's final CRLF. Never normalize the executable or share address.
+ static string ReadSource(string name){
+  string raw=Utf.GetString(File.ReadAllBytes(Path.Combine(Bin,"..","src",name)));
+  if(raw.StartsWith("\uFEFF",StringComparison.Ordinal))raw=raw.Substring(1);
+  return raw.Replace("\r\n","\n");
+ }
+ static string SourceHash(string text){
+  using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(Utf.GetBytes(text))).Replace("-","");
+ }
+ static bool MatchesSource(string lf,string recorded){
+  if(SourceHash(lf)==recorded)return true;
+  string last=lf.EndsWith("\n",StringComparison.Ordinal)?lf.Substring(0,lf.Length-1)+"\r\n":lf;
+  foreach(string variant in new[]{lf,lf.Replace("\n","\r\n"),last})
+   if(SourceHash(variant)==recorded||SourceHash("\uFEFF"+variant)==recorded)return true;
+  return false;
+ }
+ static void VerifyInstall(string manifest,string[] sources,string exe){
+  var lines=Read(manifest).Split('\n');
+  Require(lines.Length==2&&lines[1]==Digest(exe),"설치된 실행 파일 또는 설치 기록이 다릅니다. 덮어쓰지 않았습니다.");
+  var recorded=lines[0].Split(':');
+  Require(recorded.Length==sources.Length,"설치 기록 형식이 다릅니다. 덮어쓰지 않았습니다.");
+  for(int i=0;i<sources.Length;i++)
+   Require(MatchesSource(sources[i],recorded[i]),"기존 설치본과 소스가 다릅니다. 덮어쓰지 않았습니다.");
+  Console.WriteLine("INSTALL_REUSED");
+ }
  static void Plain(string path){
   if(File.Exists(path)||Directory.Exists(path))
    Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"연결된 설정 파일 또는 폴더는 수정하지 않습니다.");
@@ -180,7 +206,7 @@ class Register {
   string folder=Path.Combine(Base,"Agent-2.0.0");
   string exe=Path.Combine(folder,"OfficeShare.exe"),cfg=Path.Combine(folder,"share.txt");
   string hashes=Path.Combine(folder,"install.sha256");
-  string code=String.Join(":",new[]{"OfficeShare.cs","IndexDb.cs","ShareIndex.cs"}.Select(n=>Digest(Path.Combine(Bin,"..","src",n))));
+  var sources=new[]{"OfficeShare.cs","IndexDb.cs","ShareIndex.cs"}.Select(ReadSource).ToArray();
   Require(Path.IsPathRooted(Base)&&!Base.StartsWith(@"\\"),"사용자별 로컬 설치 위치가 필요합니다.");
   Stage="discover";
   string root=PickRoot();
@@ -201,13 +227,15 @@ class Register {
   Plain(Base);Plain(folder);
   if(Directory.Exists(folder)){
    Plain(exe);Plain(hashes);Plain(cfg);
-   Require(File.Exists(exe)&&File.Exists(cfg)&&File.Exists(hashes)&&Read(cfg)==root&&
-     Read(hashes)==code+"\n"+Digest(exe),"다른 설치본 또는 불완전한 설치가 있습니다. 덮어쓰지 않았습니다.");
+   Require(File.Exists(exe)&&File.Exists(cfg)&&File.Exists(hashes),"설치 파일이 누락되었습니다. 덮어쓰지 않았습니다.");
+   Require(Read(cfg)==root,"기존 공유 주소가 다릅니다. 덮어쓰지 않았습니다.");
+   VerifyInstall(hashes,sources,exe);
   }else{
    Directory.CreateDirectory(folder);
    File.Copy(Source,exe,false);
    Require(Digest(exe)==Digest(Source),"설치본 검증 실패");
    WriteNew(cfg,Utf.GetBytes(root));
+   string code=String.Join(":",sources.Select(SourceHash));
    WriteNew(hashes,Utf.GetBytes(code+"\n"+Digest(exe)));
   }
   Stage="installed-check";
